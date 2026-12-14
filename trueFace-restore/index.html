@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phục Chế Ảnh Cũ</title>
+  <link rel="stylesheet" href="styles.css?v=7" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">📷 Phục Chế Ảnh Cũ</div>
+    <button id="btnSettings" class="link-btn">⚙ Cài đặt</button>
+  </header>
+
+  <main class="layout">
+    <!-- ================= LEFT: 3 STEPS ================= -->
+    <aside class="panel controls">
+      <section class="step" id="step1">
+        <h2><span class="num">1</span> Chọn ảnh cũ</h2>
+        <button id="btnPick" class="big-btn outline">📁 Chọn ảnh từ máy</button>
+        <p class="hint">Hoặc kéo thả ảnh vào khung "Ảnh gốc".</p>
+        <p id="analysis" class="analysis" hidden>🔎 <span id="analysisText"></span><span class="analysis-wait"> — đang xem ảnh…</span></p>
+        <input id="fileInput" type="file" accept="image/*" hidden />
+      </section>
+
+      <section class="step">
+        <h2><span class="num">2</span> Chọn kiểu phục chế</h2>
+        <div id="styles" class="style-grid"></div>
+
+        <div class="intensity-box">
+          <div class="sub">Mức độ phục chế:</div>
+          <div id="intensity" class="row"></div>
+          <p id="intensityHint" class="hint"></p>
+        </div>
+
+        <div class="person">
+          <div class="sub">Người trong ảnh <span class="muted">(không bắt buộc)</span>:</div>
+          <div class="row">
+            <button class="seg" data-gender="male">👨 Nam</button>
+            <button class="seg" data-gender="female">👩 Nữ</button>
+            <label class="age">Tuổi khoảng
+              <input id="age" type="number" inputmode="numeric" min="1" max="120" placeholder="vd: 70" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="step">
+        <h2><span class="num">3</span> Bấm nút để phục chế</h2>
+        <button id="btnRestore" class="big-btn primary">✨ PHỤC CHẾ ẢNH</button>
+        <p class="hint">Thường mất khoảng 20 – 60 giây.</p>
+      </section>
+
+      <details id="advanced" class="advanced">
+        <summary>⚙ Tùy chỉnh nâng cao</summary>
+
+        <label class="field-label" for="extraPrompt">Yêu cầu thêm:</label>
+        <textarea id="extraPrompt" rows="3" placeholder="Ví dụ: áo màu xanh, nền phòng chụp màu xám..."></textarea>
+
+        <label class="field-label" for="negativePrompt">Không muốn AI làm:</label>
+        <textarea id="negativePrompt" rows="3" placeholder="Ví dụ: không thay đổi màu áo, không làm da quá trắng..."></textarea>
+
+        <div class="field-label">Tùy chọn thêm:</div>
+        <div id="options" class="options"></div>
+        <p class="hint">Khuôn mặt luôn được giữ đúng như ảnh gốc.</p>
+
+        <label class="field-label" for="people">Số người trong ảnh:</label>
+        <select id="people">
+          <option value="auto">Tự nhận diện</option>
+          <option value="one">1 người</option>
+          <option value="group">Nhiều người</option>
+          <option value="none">Không có người</option>
+        </select>
+
+        <div class="grid2">
+          <label>Mô hình AI
+            <select id="model"></select>
+          </label>
+          <label>Độ phân giải
+            <select id="size">
+              <option value="2K">2K (xem, chia sẻ)</option>
+              <option value="4K">4K (in ảnh lớn)</option>
+              <option value="1K">1K (nhanh)</option>
+            </select>
+          </label>
+          <label>Tỉ lệ khung
+            <select id="aspect">
+              <option value="auto">Giữ như ảnh gốc</option>
+              <option>1:1</option><option>2:3</option><option>3:2</option>
+              <option>3:4</option><option>4:3</option><option>4:5</option>
+              <option>5:4</option><option>9:16</option><option>16:9</option>
+            </select>
+          </label>
+          <label>Số bản mỗi lần
+            <select id="count">
+              <option value="1">1 bản</option>
+              <option value="2">2 bản (để chọn)</option>
+              <option value="3">3 bản (để chọn)</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint">Nano Banana 2.5 Flash luôn xuất ảnh 1K. Mỗi bản là một lần tính phí.</p>
+
+
+        <details class="prompt-preview">
+          <summary>Xem / sửa yêu cầu gửi tới AI <span id="promptEditedBadge" class="badge" hidden>Đã sửa tay</span></summary>
+          <textarea id="promptEdit" rows="14" spellcheck="false"></textarea>
+          <button id="btnPromptReset" class="small-btn" hidden>↺ Khôi phục yêu cầu tự động</button>
+          <p class="hint">Yêu cầu được tạo tự động theo ảnh và lựa chọn của bạn. Nếu sửa tay, bản sửa sẽ được dùng cho tới khi bấm "Khôi phục" hoặc chọn ảnh mới.</p>
+        </details>
+      </details>
+
+      <details id="manualBox" class="advanced">
+        <summary>🌐 Làm qua web Gemini (miễn phí, không cần API key)</summary>
+        <div class="manual">
+          <p class="hint">Dùng cùng yêu cầu như trên, nhưng bạn tự dán vào trang Gemini.</p>
+          <ol>
+            <li><button id="btnCopyImage" class="small-btn">Sao chép ảnh</button></li>
+            <li><button id="btnOpenGemini" class="small-btn">Mở Gemini ↗</button> rồi dán ảnh (⌘V / Ctrl+V) vào ô chat</li>
+            <li>Quay lại đây, <button id="btnCopyPrompt" class="small-btn">Sao chép yêu cầu</button> rồi dán vào Gemini và gửi</li>
+            <li>Tải ảnh kết quả về, rồi <button id="btnImportResult" class="small-btn">Nhập ảnh kết quả</button> để so sánh</li>
+          </ol>
+          <input id="resultInput" type="file" accept="image/*" hidden />
+        </div>
+      </details>
+    </aside>
+
+    <!-- ================= RIGHT: BEFORE / AFTER ================= -->
+    <section class="panel viewer">
+      <div class="panes">
+        <figure class="pane">
+          <figcaption>
+            <span>ẢNH GỐC</span>
+            <button id="btnChange" class="small-btn" hidden>Đổi ảnh</button>
+          </figcaption>
+          <div id="originalBox" class="imgbox empty clickable">
+            <div class="placeholder">
+              <div class="ph-icon">📁</div>
+              Bấm vào đây để chọn ảnh<br /><small>hoặc kéo thả ảnh vào</small>
+            </div>
+            <img id="originalImg" alt="Ảnh gốc" hidden />
+          </div>
+        </figure>
+
+        <figure class="pane" id="resultPane">
+          <figcaption>
+            <span>ẢNH SAU PHỤC CHẾ</span>
+            <button id="btnCompare" class="small-btn" hidden>↔ So sánh</button>
+          </figcaption>
+          <div id="resultBox" class="imgbox empty">
+            <div class="placeholder">
+              <div class="ph-icon">✨</div>
+              Ảnh sau khi phục chế<br />sẽ hiện ở đây
+            </div>
+            <img id="resultImg" alt="Ảnh sau phục chế" hidden />
+            <div id="compare" class="compare" hidden>
+              <img id="cmpBefore" alt="" />
+              <img id="cmpAfter" alt="" />
+              <div id="cmpHandle" class="handle"></div>
+              <input id="cmpRange" type="range" min="0" max="100" value="50" aria-label="Kéo để so sánh" />
+              <span class="cmp-tag left">Trước</span><span class="cmp-tag right">Sau</span>
+            </div>
+            <div id="loading" class="loading" hidden>
+              <div class="spinner"></div>
+              <div class="loading-text">Đang phục chế…</div>
+              <div id="loadingTime" class="loading-time">0 giây</div>
+              <button id="btnCancel" class="small-btn">Hủy</button>
+            </div>
+          </div>
+        </figure>
+      </div>
+
+      <div id="resultActions" class="result-actions" hidden>
+        <button id="btnDownload" class="big-btn success">💾 Lưu ảnh về máy</button>
+        <button id="btnAgain" class="big-btn outline">🔄 Làm bản khác</button>
+        <button id="btnNew" class="big-btn outline">📷 Làm ảnh khác</button>
+        <button id="btnUseAsInput" class="big-btn outline">✏️ Sửa tiếp ảnh này</button>
+      </div>
+
+      <div id="historyWrap" hidden>
+        <div class="sub">Các bản đã làm <span class="muted">(bấm để xem lại)</span>:</div>
+        <div id="history" class="history"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= PASSWORD LOCK ================= -->
+  <dialog id="lock">
+    <form id="lockForm" class="modal">
+      <h3>🔒 Nhập mật khẩu</h3>
+      <p class="hint">Cần mật khẩu để thay đổi cài đặt.</p>
+      <input id="lockPass" type="password" placeholder="Mật khẩu" autocomplete="off" />
+      <p id="lockError" class="lock-error" hidden>Sai mật khẩu. Hãy thử lại.</p>
+      <div class="row end">
+        <button type="button" id="btnLockCancel" class="big-btn outline sm">Đóng</button>
+        <button type="submit" class="big-btn primary sm">Mở khóa</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ================= ACCESS CODE (family server) ================= -->
+  <dialog id="access">
+    <form id="accessForm" class="modal">
+      <h3>🔑 Nhập mã truy cập</h3>
+      <p class="hint">Hỏi mã từ người đã gửi link cho bạn. Chỉ cần nhập một lần trên máy này.</p>
+      <input id="accessCode" type="text" placeholder="Mã truy cập" autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <p id="accessError" class="lock-error" role="alert" hidden></p>
+      <p class="hint">Ảnh bạn chọn sẽ được gửi tới Google để AI xử lý.</p>
+      <div class="row end">
+        <button type="button" id="btnAccessCancel" class="big-btn outline sm">Đóng</button>
+        <button type="submit" class="big-btn primary sm">Vào</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ================= SETTINGS ================= -->
+  <dialog id="settings">
+    <form method="dialog" class="modal">
+      <h3>⚙ Cài đặt</h3>
+      <label class="field-label" for="apiKey">API key Gemini</label>
+      <div class="row">
+        <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off" />
+        <button type="button" id="btnShowKey" class="small-btn">Hiện</button>
+      </div>
+      <p class="hint">Lấy key tại
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
+        (project cần bật thanh toán). Key chỉ lưu trên trình duyệt của máy này.</p>
+      <div class="row end">
+        <button value="cancel" class="big-btn outline sm">Đóng</button>
+        <button value="save" class="big-btn primary sm">Lưu</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="alert" hidden>
+    <span id="toastText"></span>
+    <button id="toastClose" class="toast-close" aria-label="Đóng">✕</button>
+  </div>
+
+  <script src="prompt.js?v=8"></script>
+  <script src="analyze.js?v=9"></script>
+  <script src="app.js?v=9"></script>
+</body>
+</html>
