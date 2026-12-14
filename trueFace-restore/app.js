@@ -12,8 +12,8 @@ const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const MAX_INPUT_SIDE = 3072;              // downscale bigger uploads before sending
 const MAX_INPUT_B64 = 9_000_000;          // keep each inline image well under the 20 MB request cap
 const REQUEST_TIMEOUT_MS = 180_000;       // give up after 3 minutes
-const ANALYSIS_TIMEOUT_MS = 20_000;
-const ANALYSIS_WAIT_MS = 6_000;           // how long "Phục chế" waits for a running analysis
+const ANALYSIS_TIMEOUT_MS = 30_000;
+const ANALYSIS_WAIT_MS = 12_000;          // how long "Phục chế" waits for a running analysis
 const PREFS_KEY = "pc_prefs";
 const KEY_KEY = "gemini_api_key";
 const CODE_KEY = "access_code";
@@ -157,6 +157,8 @@ function currentConfig() {
     age: $("age").value,
     notes: $("extraPrompt").value,
     avoid: $("negativePrompt").value,
+    repair: $("noteRepair").value,
+    keep: $("noteKeep").value,
     continuing: isContinuing(),
   };
 }
@@ -184,7 +186,7 @@ $("promptEdit").addEventListener("input", () => {
   $("btnPromptReset").hidden = false;
 });
 $("btnPromptReset").onclick = () => { state.promptEdited = false; updatePromptPreview(); };
-["extraPrompt", "negativePrompt", "age"].forEach((id) => $(id).addEventListener("input", updatePromptPreview));
+["extraPrompt", "negativePrompt", "age", "noteRepair", "noteKeep"].forEach((id) => $(id).addEventListener("input", updatePromptPreview));
 
 /* =========================================================
  * Loading the original photo
@@ -298,18 +300,23 @@ function runAnalysis(img, fresh) {
     return;
   }
   state.analysis = local;
+  fillNotes(local);
   state.analysisPending = null;
   showAnalysis();
 
   if (!credential() && shared !== null) return;
-  const small = thumbnail(img, 1024).canvas.toDataURL("image/jpeg", 0.9);
+  const small = thumbnail(img, 1536).canvas.toDataURL("image/jpeg", 0.9);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ANALYSIS_TIMEOUT_MS);
   $("analysis").classList.add("pending");
   state.analysisPending = detectServer()
     .then(() => credential() && PhotoAnalysis.analyzeWithAI({
       base64: small.split(",")[1], mime: "image/jpeg", signal: ctl.signal, ...connection(PhotoAnalysis.ANALYSIS_MODEL) }))
-    .then((ai) => { if (ai && token === state.analysisToken) state.analysis = PhotoAnalysis.normalizeAnalysis(ai, local); })
+    .then((ai) => {
+      if (!ai || token !== state.analysisToken) return;
+      state.analysis = PhotoAnalysis.normalizeAnalysis(ai, local);
+      fillNotes(state.analysis);
+    })
     .catch((e) => console.warn("Photo analysis skipped:", e))
     .finally(() => {
       clearTimeout(timer);
@@ -318,6 +325,13 @@ function runAnalysis(img, fresh) {
       $("analysis").classList.remove("pending");
       showAnalysis();
     });
+}
+
+/** Put the AI's notes for this photo into the editable boxes (hidden when there are none). */
+function fillNotes({ repair = [], keep = [] }) {
+  $("noteRepair").value = repair.join("\n");
+  $("noteKeep").value = keep.join("\n");
+  $("notesBox").hidden = !repair.length && !keep.length;
 }
 
 function showAnalysis() {

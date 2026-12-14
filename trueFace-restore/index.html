@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Phục Chế Ảnh Cũ</title>
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <header class="topbar">
@@ -20,6 +20,14 @@
         <button id="btnPick" class="big-btn outline">📁 Chọn ảnh từ máy</button>
         <p class="hint">Hoặc kéo thả ảnh vào khung "Ảnh gốc".</p>
         <p id="analysis" class="analysis" hidden>🔎 <span id="analysisText"></span><span class="analysis-wait"> — đang xem ảnh…</span></p>
+        <details id="notesBox" class="notes" hidden>
+          <summary>📝 AI ghi chú về ảnh này (bấm để xem, sửa)</summary>
+          <label class="field-label" for="noteRepair">Chỗ hỏng cần sửa:</label>
+          <textarea id="noteRepair" rows="5"></textarea>
+          <label class="field-label" for="noteKeep">Nét riêng phải giữ:</label>
+          <textarea id="noteKeep" rows="5"></textarea>
+          <p class="hint">Mỗi dòng một ý. AI có thể nhìn nhầm: hãy xóa dòng sai, ví dụ nốt ruồi thật bị coi là bụi.</p>
+        </details>
         <input id="fileInput" type="file" accept="image/*" hidden />
       </section>
 
@@ -237,8 +245,8 @@
     <button id="toastClose" class="toast-close" aria-label="Đóng">✕</button>
   </div>
 
-  <script src="prompt.js?v=8"></script>
-  <script src="analyze.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="prompt.js?v=9"></script>
+  <script src="analyze.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

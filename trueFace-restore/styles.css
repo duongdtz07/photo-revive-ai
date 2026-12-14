@@ -128,6 +128,8 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--p
 .intensity-box { margin-top: 16px; }
 .intensity-box .seg { flex: 1; }
 .analysis { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--primary-soft); font-size: 15px; }
+.notes { margin-top: 10px; }
+.notes > summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 .analysis-wait { display: none; color: var(--muted); }
 .analysis.pending .analysis-wait { display: inline; }
 

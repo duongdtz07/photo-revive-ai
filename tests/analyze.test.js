@@ -97,3 +97,10 @@ test("warm but multi-hued colour portrait is not mistaken for sepia", () => {
   const px = pixels(5000, (i) => palette[i % palette.length]);
   assert.notEqual(A.localStats(px, 1200, 900).color, "sepia");
 });
+
+test("photo notes are trimmed, limited and tolerate garbage", () => {
+  const a = A.normalizeAnalysis({ repair: ["  Vết nứt\n bên trái ", 5, "", "x".repeat(300)], keep: Array(12).fill("Tai") }, {});
+  assert.deepEqual(a.repair, ["Vết nứt bên trái"]);
+  assert.equal(a.keep.length, 8);
+  assert.deepEqual(A.normalizeAnalysis({ keep: "nope" }, {}).keep, []);
+});

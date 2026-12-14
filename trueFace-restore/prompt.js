@@ -33,6 +33,22 @@
       goal: "Restore this photograph: repair physical damage, reduce noise and blur, and recover the detail that is genuinely present in the original.",
     },
     {
+      id: "modern", icon: "📸", title: "Như ảnh chụp mới", full: true,
+      desc: "Nét, màu tự nhiên như vừa chụp hôm nay — AI tự thêm chi tiết da, tóc, vải",
+      color: "auto", modern: true,
+      goal: "Turn this old photograph into a sharp, natural color photograph, as if the same people, in the same moment, had been photographed today with a high-quality camera and a portrait lens.",
+      extra: [
+        "Light: soft and even, recovering overexposed and underexposed areas with believable texture.",
+        "Texture: realistic skin with fine lines that follow the ones already visible, individual hairs, and clearly woven fabric.",
+        "If plain scanner borders surround the photo, continue the background and clothing naturally into them.",
+      ],
+      dont: [
+        "make lips fuller, widen eyes, or make a face more symmetrical",
+        "turn dust or small dark specks into freckles, moles or age spots",
+        "add gray hair, jewelry or other details that the original does not show",
+      ],
+    },
+    {
       id: "portrait", icon: "👤", title: "Chân dung",
       desc: "Ảnh 1 người, ảnh thẻ — rõ mặt nhưng vẫn đúng người",
       color: "auto",
@@ -91,6 +107,13 @@
       "Even at this level, sharpen only what is already there: identity, expression and features must not change.",
   };
 
+  /* "modern" wants a crisp new-looking photo, so the softer wording above would fight it. */
+  const MODERN_INTENSITY_TEXT = {
+    subtle: "Intensity: SUBTLE. Clean and natural, with gentle sharpness; add as little new texture as possible.",
+    balanced: "Intensity: BALANCED. Clearly sharp with realistic texture, eyes in crisp focus, no over-sharpened or artificial look.",
+    strong: "Intensity: STRONG. Very crisp, high-resolution detail throughout, eyes in crisp focus. Identity, expression and features must not change.",
+  };
+
   /* Optional checkboxes. None of them asks the model to redraw anything. */
   const OPTIONS = [
     { id: "vn", label: "Người Việt / Châu Á (tóc đen)", hint: "Chỉ dùng để tô màu tóc, da cho đúng" },
@@ -147,6 +170,10 @@
     return Number.isFinite(n) && n >= 0 ? n : null;
   }
 
+  /** Notes as "- item" lines, from an array or from text with one note per line. */
+  const noteLines = (v) => (Array.isArray(v) ? v : String(v || "").split("\n"))
+    .map((s) => s.trim().replace(/^[-•*]\s*/, "")).filter(Boolean).map((s) => "- " + s);
+
   const isMono = (a) => a?.color === "bw" || a?.color === "sepia";
 
   function describeContext(analysis, people) {
@@ -181,7 +208,8 @@
       : "";
     const colorizeText =
       "Colorize the photograph with natural, realistic, period-appropriate colors: true-to-life skin tones that vary naturally between people, " +
-      "plausible clothing and background colors, no oversaturation. Keep the original lighting and tonal structure." + vnHint;
+      "plausible clothing and background colors, no oversaturation." +
+      (mode.modern ? "" : " Keep the original lighting and tonal structure.") + vnHint;
 
     if (mode.forceColorize) {
       return isMono(analysis) || !analysis
@@ -213,7 +241,9 @@
     } else {
       fixes.push("Fill only small damaged areas from their immediate surroundings; do not invent new content.");
     }
-    if (!mode.artwork) {
+    if (mode.modern) {
+      fixes.push("Remove grain, haze and blur completely.");
+    } else if (!mode.artwork) {
       fixes.push(intensity === "subtle"
         ? "Lightly reduce noise; keep fine film grain if removing it would smear detail."
         : "Reduce noise and blur so edges and textures look crisp but natural, like a well-preserved photo of that time.");
@@ -247,8 +277,9 @@
   }
 
   /**
-   * @param {object} config  { style, intensity, options[], people, gender, age, notes, avoid, continuing }
-   * @param {object|null} analysis  { kind, color, peopleCount, facesSmall, damage, damageTypes[], blur, lowRes, era, summary }
+   * @param {object} config  { style, intensity, options[], people, gender, age, notes, avoid, continuing,
+   *                            repair, keep } (repair/keep: text, one note per line; default to the analysis notes)
+   * @param {object|null} analysis  { kind, color, peopleCount, facesSmall, damage, damageTypes[], blur, lowRes, era, summary, repair[], keep[] }
    * @param {object} [o]  { target: "api" | "web" }
    */
   function buildPrompt(config = {}, analysis = null, o = {}) {
@@ -269,7 +300,9 @@
         "treat it as the authoritative reference for every person's identity and for the composition. If IMAGE 1 has drifted from IMAGE 2 in any face, correct it back toward IMAGE 2."
       );
     }
-    out.push(mode.artwork
+    out.push(mode.modern
+      ? "Task: make a real old photograph look newly taken. New texture is welcome, new facts are not: same people, faces, pose, clothing and objects."
+      : mode.artwork
       ? "Task: conservative restoration of a real artwork. This is restoration, not a re-creation or a new painting."
       : "Task: conservative restoration of a real photograph. This is restoration, not a re-creation: the result must look like the same photo, well preserved.");
 
@@ -279,7 +312,7 @@
 
     // 3. Goal + intensity
     out.push(mode.goal);
-    out.push(INTENSITY_TEXT[intensity]);
+    out.push((mode.modern ? MODERN_INTENSITY_TEXT : INTENSITY_TEXT)[intensity]);
 
     // 4. Priorities
     const pr = [];
@@ -291,6 +324,7 @@
     // 5. Identity
     if (people !== 0) {
       let id = (people === null ? "If there are people in the image: " : "") + IDENTITY_RULES;
+      if (mode.modern) id = id.replace("Restore only what is necessary to improve image quality. ", "");
       if (mode.artwork) id = "Keep every depicted face exactly as the artist painted it. " + id;
       out.push(id);
       if (people === null || people > 1) {
@@ -307,11 +341,17 @@
     // 6. Fixes
     out.push("What to fix:\n" + fixList(mode, intensity, analysis, opts).map((f) => "- " + f).join("\n"));
 
+    // Photo-specific notes (written by the analysis, editable by the user, usually Vietnamese)
+    const repair = noteLines(config.repair ?? analysis?.repair);
+    if (repair.length) out.push("Damage noticed in this particular photo (notes may be in Vietnamese); remove it where still present:\n" + repair.join("\n"));
+    const keep = noteLines(config.keep ?? analysis?.keep);
+    if (keep.length) out.push("Details of this particular photo that must stay exactly as they are (notes may be in Vietnamese):\n" + keep.join("\n"));
+
     // 7. Colour
     out.push(colorSection(mode, analysis, opts));
 
     // 8. Do not
-    out.push("Do NOT:\n" + DONT_LIST.map((d) => "- " + d).join("\n"));
+    out.push("Do NOT:\n" + [...DONT_LIST, ...(mode.dont || [])].map((d) => "- " + d).join("\n"));
 
     // 9. Subject hints
     const hint = subjectHints(config, people);

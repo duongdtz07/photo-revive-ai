@@ -142,3 +142,23 @@ test("imageConfig: auto aspect omitted, size only where supported", () => {
   assert.deepEqual(P.imageConfigFor("gemini-3-pro-image", { size: "4K", aspect: "3:4" }), { aspectRatio: "3:4", imageSize: "4K" });
   assert.deepEqual(P.imageConfigFor("gemini-2.5-flash-image", { size: "2K", aspect: "auto" }), {});
 });
+
+test("modern mode asks for a new-looking photo without the old-photo wording, identity rules intact", () => {
+  const p = build({ style: "modern", intensity: "strong" }, bwPortrait);
+  assert.match(p, /photographed today/);
+  assert.match(p, IDENTITY);
+  assert.match(p, /make lips fuller/);
+  assert.match(p, /dust or small dark specks into freckles/);
+  assert.match(p, /Colorize the photograph/);
+  assert.doesNotMatch(p, /conservative restoration|Restore only what is necessary|well[- ]preserved|film grain may remain|Keep the original lighting/);
+  assert.doesNotMatch(build({ style: "auto" }, bwPortrait), /photographed today|make lips fuller/);
+});
+
+test("photo notes: analysis by default, the user's edit wins, cleared means none", () => {
+  const a = { ...bwPortrait, repair: ["Vết xước trên má"], keep: ["Mí mắt sụp"] };
+  assert.match(build({}, a), /remove it where still present:\n- Vết xước trên má/);
+  assert.match(build({}, a), /must stay exactly as they are .*:\n- Mí mắt sụp/);
+  const edited = build({ repair: "- một\n\n  hai ", keep: "" }, a);
+  assert.match(edited, /:\n- một\n- hai\n\n/);
+  assert.doesNotMatch(edited, /Vết xước|Mí mắt|must stay exactly as they are/);
+});

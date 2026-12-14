@@ -41,9 +41,10 @@ Gửi người thân link kèm mã: `https://trueface-restore.<tên>.workers.dev
 
 ## Tính năng
 
-- 7 kiểu phục chế: Tự động, Chân dung, Tô màu, Ảnh rách/hỏng nặng, Ảnh ố vàng/phai, Chỉ làm rõ, Tranh vẽ
+- 8 kiểu phục chế: Tự động, Như ảnh chụp mới (AI tự thêm chi tiết da, tóc, vải để ảnh nét như vừa chụp), Chân dung, Tô màu, Ảnh rách/hỏng nặng, Ảnh ố vàng/phai, Chỉ làm rõ, Tranh vẽ
 - **Mức độ phục chế** Nhẹ / Vừa / Mạnh. Ở mọi mức, khuôn mặt luôn được giữ đúng người.
 - **Tự nhận diện ảnh** khi vừa chọn: đen trắng / sepia / màu, số người, mức hư hỏng, độ phân giải. Yêu cầu gửi cho AI tự điều chỉnh theo ảnh (ảnh nhóm, mặt nhỏ, ảnh mờ…).
+- **AI ghi chú riêng cho từng ảnh**: chỗ hỏng cần sửa và nét riêng phải giữ. Ghi chú được đưa vào yêu cầu, xem và sửa được ở bước 1.
 - Giới tính & độ tuổi chỉ dùng để tham khảo, AI không dùng chúng để sửa khuôn mặt
 - So sánh trước/sau bằng thanh kéo; lịch sử các bản đã làm; "Sửa tiếp ảnh này" để xử lý nhiều bước. Khi sửa tiếp, ảnh gốc ban đầu cũng được gửi kèm để AI giữ đúng khuôn mặt.
 - Nâng cao: yêu cầu thêm / loại trừ, số người trong ảnh, mô hình (Nano Banana 3 / Pro / 2.5 Flash), độ phân giải 1K/2K/4K, tỉ lệ khung, tạo 1–3 bản một lần, **xem và sửa tay yêu cầu gửi tới AI**

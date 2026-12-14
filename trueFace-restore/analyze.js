@@ -55,6 +55,9 @@
     return { color, lowRes, width: origW, height: origH, meanChroma: Math.round(meanChroma), source: "local" };
   }
 
+  const notes = (v) => (Array.isArray(v) ? v : [])
+    .filter((t) => typeof t === "string").map((t) => t.replace(/\s+/g, " ").trim())
+    .filter((t) => t && t.length <= 200).slice(0, 8);
   const pick = (v, list, fallback) => (list.includes(v) ? v : fallback);
 
   /** Merge an AI JSON reply with the local stats; tolerate missing/garbage fields. */
@@ -74,6 +77,8 @@
     out.blur = pick(ai.blur, BLUR, "none");
     out.era = typeof ai.era === "string" && ai.era.length < 30 ? ai.era.trim() : "";
     out.summary = typeof ai.summary === "string" ? ai.summary.trim().slice(0, 200) : "";
+    out.repair = notes(ai.repair);
+    out.keep = notes(ai.keep);
     return out;
   }
 
@@ -104,13 +109,22 @@
       blur: { type: "STRING", enum: BLUR },
       era: { type: "STRING", description: "approximate decade, e.g. 1960s; empty if unsure" },
       summary: { type: "STRING", description: "one short neutral sentence describing the scene, people (approximate age, clothing) and setting; no names, no guesses about identity" },
+      repair: { type: "ARRAY", items: { type: "STRING" }, description: "Vietnamese. Up to 8 short notes, each one specific piece of damage and where it is" },
+      keep: { type: "ARRAY", items: { type: "STRING" }, description: "Vietnamese. Up to 8 short notes, each one distinctive detail that a restoration must not change" },
     },
-    required: ["kind", "color", "peopleCount", "facesSmall", "damage", "blur"],
+    required: ["kind", "color", "peopleCount", "facesSmall", "damage", "blur", "repair", "keep"],
   };
 
   const ANALYSIS_PROMPT =
     "Analyze this image for a photo-restoration tool. Report only what you can see; be conservative. " +
-    "Count people carefully, including partially visible ones whose face is shown.";
+    "Count people carefully, including partially visible ones whose face is shown.\n" +
+    "Then write two lists of notes in Vietnamese for the person restoring it. Say where things are using the sides of the image " +
+    "(for example 'bên trái ảnh').\n" +
+    "repair: the most visible damage: cracks, scratches, stains, spots, haze, overexposed areas. Look closely at faces: a thin, straight line " +
+    "that ignores the shape of the face is a scratch, not a wrinkle, and tiny scattered specks are dust, not moles. " +
+    "If you cannot tell whether a mark is damage or part of the person, leave it out of both lists.\n" +
+    "keep: what makes these people recognizable and is easily lost: eyelid shape, asymmetry, eye bags, wrinkles, lip shape, ears, hair, " +
+    "then headwear, jewelry, collar, buttons. Describe only what is visible. Do not guess colors in a monochrome photo, and do not guess names, ethnicity or relationships.";
 
   /** Calls the Gemini text model: directly with `key`, or through `url` + `headers` (family server). Throws on any failure; caller falls back to local stats. */
   async function analyzeWithAI({ base64, mime, key, url, headers, signal, fetchImpl }) {
@@ -124,7 +138,7 @@
         generationConfig: {
           responseMimeType: "application/json",
           responseSchema: SCHEMA,
-          thinkingConfig: { thinkingLevel: "MINIMAL" }, // fastest; the thinkingBudget field is 2.5-only
+          thinkingConfig: { thinkingLevel: "LOW" }, // a little thought makes the notes more precise
         },
       }),
     });
