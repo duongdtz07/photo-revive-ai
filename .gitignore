@@ -1,0 +1,12 @@
+# Local secrets for `npx wrangler@4 dev` (GEMINI_API_KEY, ACCESS_CODE)
+.dev.vars
+.dev.vars.*
+
+# Wrangler local state and build output
+.wrangler/
+
+# Output of tools/eval.mjs
+eval-out/
+
+# OS / editor
+.DS_Store
