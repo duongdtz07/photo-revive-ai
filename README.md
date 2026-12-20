@@ -32,7 +32,7 @@ Toàn bộ chạy trong trình duyệt bằng HTML/JS thuần: không cần cài
 3. **Nhập key:** bấm **⚙ Cài đặt** (góc trên bên phải) → nhập mật khẩu cài đặt → dán API key → **Lưu**.
    - Key chỉ lưu trong trình duyệt của máy đó, không nằm trong code, nên đưa trang lên mạng vẫn an toàn. Mỗi máy/trình duyệt cần nhập key 1 lần.
    - Đổi mật khẩu cài đặt: chạy `printf '%s' 'MAT_KHAU_MOI' | shasum -a 256` rồi thay giá trị `SETTINGS_PASS_SHA256` trong `trueFace-restore/app.js`.
-4. Mặc định dùng Nano Banana 3 (`gemini-nano-banana-3`), ảnh 2K. Có thể đổi trong *Tùy chỉnh nâng cao* (lựa chọn được nhớ lại).
+4. Mặc định dùng Nano Banana 3 (`gemini-nano-banana-3`), bản nháp 1K và bản chốt 2K. Có thể đổi trong *Tùy chỉnh nâng cao* (lựa chọn được nhớ lại).
 
 ## Cách 2: Chia sẻ cho người thân (dùng chung một API key)
 
@@ -61,10 +61,11 @@ Mã truy cập (`ACCESS_CODE`) **không phải** API key của Google. Đừng g
 
 1. Bấm **"Chọn ảnh từ máy"** → chọn ảnh cũ.
 2. Chọn kiểu phục chế. Không biết chọn gì thì để **"Tự động"**.
-3. Bấm nút tím **"PHỤC CHẾ ẢNH"**, đợi khoảng nửa phút.
-4. Ưng ý thì bấm nút xanh **"Lưu ảnh về máy"** (ảnh nằm trong thư mục *Tải về / Downloads*).
+3. Bấm nút tím **"PHỤC CHẾ ẢNH"**, đợi khoảng nửa phút. Ảnh hiện ra là **bản nháp** (nhỏ, rẻ) để xem có đúng người không.
    Chưa ưng thì bấm **"Làm bản khác"**.
-5. Làm ảnh tiếp theo: bấm **"Làm ảnh khác"**.
+4. Ưng bản nào thì bấm **"⭐ Xuất bản chốt"**: AI phóng to đúng bản đó lên 2K, không vẽ lại.
+5. Bấm nút xanh **"Lưu ảnh về máy"** (ảnh nằm trong thư mục *Tải về / Downloads*).
+6. Làm ảnh tiếp theo: bấm **"Làm ảnh khác"**.
 
 ## Tính năng
 
@@ -74,7 +75,7 @@ Mã truy cập (`ACCESS_CODE`) **không phải** API key của Google. Đừng g
 - **AI ghi chú riêng cho từng ảnh:** chỗ hỏng cần sửa và nét riêng phải giữ. Ghi chú được đưa vào yêu cầu; xem và sửa được ở bước 1.
 - Giới tính và độ tuổi chỉ dùng để tham khảo; AI không dùng chúng để sửa khuôn mặt.
 - **So sánh trước/sau** bằng thanh kéo, lịch sử các bản đã làm, và "Sửa tiếp ảnh này" để xử lý nhiều bước. Khi sửa tiếp, ảnh gốc ban đầu cũng được gửi kèm để AI giữ đúng khuôn mặt.
-- **Tùy chỉnh nâng cao:** yêu cầu thêm / loại trừ, số người trong ảnh, mô hình (Nano Banana 3 / Pro / 2.5 Flash), độ phân giải 1K/2K/4K, tỉ lệ khung, tạo 1–3 bản một lần, **xem và sửa tay yêu cầu gửi tới AI**.
+- **Tùy chỉnh nâng cao:** yêu cầu thêm / loại trừ, số người trong ảnh, mô hình (Nano Banana 3 / Pro / 2.5 Flash), độ phân giải bản nháp (1K/2K/4K) và bản chốt (2K/4K), tỉ lệ khung, tạo 1–3 bản một lần, **xem và sửa tay yêu cầu gửi tới AI**.
 - **Làm qua web Gemini (miễn phí):** sao chép ảnh gốc độ phân giải đầy đủ kèm yêu cầu viết riêng cho web.
 - Thông báo lỗi tiếng Việt dễ hiểu, tự thử lại 1 lần khi máy chủ bận, nút Hủy và tự dừng sau 3 phút, nhắc khi đổi ảnh / đóng trang mà chưa lưu ảnh.
 

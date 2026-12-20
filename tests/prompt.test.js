@@ -123,7 +123,7 @@ test("migratePrefs converts v1 prefs and validates values", () => {
   assert.equal(p.model, "gemini-2.5-flash-image");
   assert.equal(p.count, "2");
   assert.equal(p.intensity, "balanced");
-  assert.equal(p.v, 3);
+  assert.equal(p.v, 4);
   assert.deepEqual(P.migratePrefs({ v: 2, options: ["background", "nope"] }).options, ["background"]);
   assert.equal(P.migratePrefs({ style: "gone" }).style, "auto");
   assert.deepEqual(P.migratePrefs(null), P.DEFAULTS);
@@ -135,6 +135,35 @@ test("retired or unknown saved models fall back to the default; current ones are
     assert.equal(P.migratePrefs({ v: 2, model }).model, "gemini-nano-banana-3");
   assert.equal(P.migratePrefs({ v: 3, model: "gemini-3-pro-image", options: ["background"] }).model, "gemini-3-pro-image");
   assert.deepEqual(P.migratePrefs({ v: 3, options: ["background"] }).options, ["background"]);
+});
+
+test("drafts default to 1K; a pre-v4 size moves to the final export", () => {
+  assert.equal(P.DEFAULTS.size, "1K");
+  assert.equal(P.DEFAULTS.finalSize, "2K");
+  for (const [size, finalSize] of [["2K", "2K"], ["4K", "4K"], ["1K", "2K"], [undefined, "2K"]]) {
+    const p = P.migratePrefs({ v: 3, size });
+    assert.equal(p.size, "1K", `v3 size ${size}`);
+    assert.equal(p.finalSize, finalSize, `v3 size ${size}`);
+  }
+  assert.deepEqual([P.migratePrefs({ v: 4, size: "2K", finalSize: "4K" })].map((p) => [p.size, p.finalSize]), [["2K", "4K"]]);
+  assert.equal(P.migratePrefs({ v: 4, finalSize: "8K" }).finalSize, "2K");
+  assert.equal(P.migratePrefs({ v: 4, finalSize: "1K" }).finalSize, "2K");
+});
+
+test("final prompt enlarges the chosen draft without editing it", () => {
+  const banned = /\b(redraw|rebuild|re-?imagine|restore|colorize|professional)\b/i;
+  for (const reference of [true, false])
+    for (const artwork of [true, false]) {
+      const p = P.buildFinalPrompt({ reference, artwork });
+      assert.doesNotMatch(p, banned, `reference=${reference} artwork=${artwork}`);
+      assert.match(p, /upscaling, not editing/);
+      assert.match(p, /recolor/);
+      assert.match(p, /framing and aspect ratio/);
+      assert.equal(/IMAGE 2/.test(p), reference);
+      assert.equal(/brush strokes/.test(p), artwork);
+    }
+  assert.match(P.buildFinalPrompt({ reference: true }), /Do not copy colors, damage, blur or tone from IMAGE 2/);
+  assert.match(P.buildFinalPrompt({ reference: true }), /same people as in IMAGE 2/);
 });
 
 test("imageConfig: auto aspect omitted, size only where supported", () => {

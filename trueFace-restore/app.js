@@ -128,10 +128,10 @@ function buildOptions() {
 
 function bindSelects() {
   MODELS.forEach((m) => $("model").add(new Option(m.label, m.id)));
-  ["model", "size", "aspect", "count", "people"].forEach((id) => {
+  ["model", "size", "finalSize", "aspect", "count", "people"].forEach((id) => {
     $(id).value = prefs[id];
     if (!$(id).value) $(id).value = DEFAULTS[id];
-    $(id).onchange = () => { prefs[id] = $(id).value; savePrefs(); updatePromptPreview(); };
+    $(id).onchange = () => { prefs[id] = $(id).value; savePrefs(); updatePromptPreview(); syncFinalButton(); };
   });
 }
 
@@ -348,16 +348,19 @@ class ApiError extends Error {
   constructor(message, retryable = false) { super(message); this.retryable = retryable; }
 }
 
-async function callGemini(prompt, signal) {
-  const model = prefs.model;
-  const { url, headers } = connection(model);
-  // "Giữ như ảnh gốc": send no aspectRatio so the model keeps the input's exact framing
-  // (forcing the nearest preset ratio crops or pads the photo).
-  const imageConfig = PromptBuilder.imageConfigFor(model, prefs);
+const MAX_IMAGES_B64 = 18_000_000; // two inline images together, under the 20 MB request cap
+const SIZE_RANK = { "1K": 1, "2K": 2, "4K": 4 };
+const supportsSizes = (model) => !!MODELS.find((m) => m.id === model)?.sizes;
+/** The size a request with these settings comes back at (models without sizes make only 1K). */
+const outputSize = (model, size) => (supportsSizes(model) ? size : "1K");
 
-  const parts = [{ inline_data: { mime_type: state.original.mime, data: state.original.base64 } }];
-  if (isContinuing() && state.source.base64.length + state.original.base64.length < 18_000_000)
-    parts.push({ inline_data: { mime_type: state.source.mime, data: state.source.base64 } });
+/**
+ * One generateContent call. images: [{ mime, base64 }], the image to edit first.
+ * imageConfig: see PromptBuilder.imageConfigFor; without aspectRatio the model keeps the input's framing.
+ */
+async function callGemini({ prompt, images, model, imageConfig, signal }) {
+  const { url, headers } = connection(model);
+  const parts = images.map((im) => ({ inline_data: { mime_type: im.mime, data: im.base64 } }));
   parts.push({ text: prompt });
 
   const generationConfig = { responseModalities: ["TEXT", "IMAGE"] };
@@ -399,13 +402,13 @@ function extractImage(json) {
 }
 
 /** One automatic retry for transient failures (server busy, empty reply). */
-async function callGeminiWithRetry(prompt, signal) {
+async function callGeminiWithRetry(req) {
   try {
-    return await callGemini(prompt, signal);
+    return await callGemini(req);
   } catch (e) {
-    if (!e.retryable || signal.aborted) throw e;
+    if (!e.retryable || req.signal.aborted) throw e;
     await new Promise((r) => setTimeout(r, 1500));
-    return callGemini(prompt, signal);
+    return callGemini(req);
   }
 }
 
@@ -455,6 +458,56 @@ function formatRetry(s) {
 /* =========================================================
  * Restore flow
  * ======================================================= */
+/** Checks the connection and credentials; opens the right dialog and returns false when not ready. */
+async function ready() {
+  await detectServer();
+  if (state.busy) return false; // a second click arrived while detecting
+  if (shared && !credential()) { openAccess(); return false; }
+  if (!credential()) {
+    toast("Chưa cài đặt API key. Hãy nhờ người cài đặt bấm \"⚙ Cài đặt\" để nhập.");
+    openSettings();
+    return false;
+  }
+  return true;
+}
+
+const aborted = () => [{ status: "rejected", reason: Object.assign(new Error("aborted"), { name: "AbortError" }) }];
+
+/** Runs API work behind the loading screen, with the Cancel button and the 3-minute limit. */
+async function withBusy(label, work) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const killer = setTimeout(() => { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT_MS);
+  state.abort = controller;
+  setBusy(true, label);
+  try {
+    const settled = await work(controller.signal);
+    return { settled, timedOut };
+  } finally {
+    clearTimeout(killer);
+    state.abort = null;
+    setBusy(false);
+  }
+}
+
+/** Adds the successful results; returns them, or shows why there are none. */
+function addResults(settled, timedOut, meta) {
+  const ok = settled.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  if (ok.length) {
+    const first = state.results.length;
+    ok.forEach((url) => state.results.push({ dataUrl: url, saved: false, ...meta }));
+    selectResult(first);
+    if (window.innerWidth <= 1000) $("resultPane").scrollIntoView({ behavior: "smooth" });
+    return ok;
+  }
+  const err = settled.find((r) => r.status === "rejected")?.reason;
+  if (err?.name === "AbortError")
+    toast(timedOut ? "Chờ quá lâu mà chưa có kết quả. Hãy bấm lại." : "Đã hủy.", !timedOut);
+  else toast(err?.message || "Có lỗi xảy ra. Hãy thử lại.");
+  return ok;
+}
+
+/** "Phục chế": makes drafts at the draft size, to choose a look. */
 async function runRestore() {
   if (state.busy) return;
   if (!state.original) {
@@ -464,58 +517,92 @@ async function runRestore() {
     s1.classList.remove("flash"); void s1.offsetWidth; s1.classList.add("flash");
     return;
   }
-  await detectServer();
-  if (state.busy) return; // a second click arrived while detecting
-  if (shared && !credential()) return openAccess();
-  if (!credential()) {
-    toast("Chưa cài đặt API key. Hãy nhờ người cài đặt bấm \"⚙ Cài đặt\" để nhập.");
-    return openSettings();
-  }
+  if (!(await ready())) return;
 
-  const controller = new AbortController();
-  let timedOut = false;
-  const killer = setTimeout(() => { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT_MS);
-  state.abort = controller;
-  setBusy(true);
-
-  // Let a running photo analysis finish briefly so the prompt knows about the photo.
-  if (state.analysisPending)
-    await Promise.race([state.analysisPending, new Promise((r) => setTimeout(r, ANALYSIS_WAIT_MS))]);
-
-  const prompt = finalPrompt("api");
+  const model = prefs.model;
+  const size = outputSize(model, prefs.size);
   const n = Number(prefs.count) || 1;
-  const settled = controller.signal.aborted
-    ? [{ status: "rejected", reason: Object.assign(new Error("aborted"), { name: "AbortError" }) }]
-    : await Promise.allSettled(Array.from({ length: n }, () => callGeminiWithRetry(prompt, controller.signal)));
-  clearTimeout(killer);
-  state.abort = null;
-  setBusy(false);
+  const { settled, timedOut } = await withBusy("Đang phục chế…", async (signal) => {
+    // Let a running photo analysis finish briefly so the prompt knows about the photo.
+    if (state.analysisPending)
+      await Promise.race([state.analysisPending, new Promise((r) => setTimeout(r, ANALYSIS_WAIT_MS))]);
+    if (signal.aborted) return aborted();
+    const images = [state.original];
+    if (isContinuing() && state.source.base64.length + state.original.base64.length < MAX_IMAGES_B64) images.push(state.source);
+    const req = { prompt: finalPrompt("api"), images, model, imageConfig: PromptBuilder.imageConfigFor(model, prefs), signal };
+    return Promise.allSettled(Array.from({ length: n }, () => callGeminiWithRetry(req)));
+  });
 
-  const ok = settled.filter((r) => r.status === "fulfilled").map((r) => r.value);
-  const fail = settled.filter((r) => r.status === "rejected").map((r) => r.reason);
+  const ok = addResults(settled, timedOut, { size, style: prefs.style });
+  if (!ok.length) return;
+  if (ok.length < n) toast(`Đã xong ${ok.length}/${n} bản. Xem các bản ở dưới ảnh.`, true);
+  else if (ok.length > 1) toast(`Đã xong ${ok.length} bản nháp — bấm vào ảnh nhỏ bên dưới để chọn bản giống người thật nhất, rồi bấm "⭐ Xuất bản chốt".`, true);
+  else if (canFinalize(state.results[state.current]))
+    toast(`Bản nháp ${size} đã xong. Ưng thì bấm "⭐ Xuất bản chốt" để có ảnh ${prefs.finalSize} nét hơn.`, true);
+}
 
-  if (ok.length) {
-    const first = state.results.length;
-    ok.forEach((url) => state.results.push({ dataUrl: url, saved: false }));
-    selectResult(first);
-    if (window.innerWidth <= 1000) $("resultPane").scrollIntoView({ behavior: "smooth" });
-    if (fail.length) toast(`Đã xong ${ok.length}/${n} bản. Xem các bản ở dưới ảnh.`, true);
-    else if (ok.length > 1) toast(`Đã xong ${ok.length} bản — bấm vào ảnh nhỏ bên dưới để chọn bản giống người thật nhất.`, true);
-  } else {
-    const err = fail[0];
-    if (err?.name === "AbortError")
-      toast(timedOut ? "Chờ quá lâu mà chưa có kết quả. Hãy bấm Phục chế lại." : "Đã hủy.", !timedOut);
-    else toast(err?.message || "Có lỗi xảy ra. Hãy thử lại.");
-  }
+/** A result can be enlarged when it is not a final already and is smaller than the final size. */
+const canFinalize = (r) => !!r && !r.final && (SIZE_RANK[r.size] || 0) < SIZE_RANK[prefs.finalSize];
+
+/** Decodes a data URL into the { mime, base64 } form the API takes (re-encoded if too big). */
+function loadPrepared(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(prepareImage(img, src));
+    img.onerror = () => reject(new Error("image"));
+    img.src = src;
+  });
+}
+
+/**
+ * "Xuất bản chốt": enlarges the draft being viewed to the final size. A generative model never
+ * repeats a result, so re-running the restoration at 2K would give a different picture; the final
+ * starts from the draft itself, with the uploaded photo as identity reference. One call, no auto-retry:
+ * it is the most expensive request, so the user decides whether to pay for another try.
+ */
+async function runFinal() {
+  if (state.busy) return;
+  const from = state.current;
+  const r = state.results[from];
+  if (!r || r.final) return;
+  const model = prefs.model;
+  if (!supportsSizes(model))
+    return toast("Mô hình đang chọn chỉ tạo được ảnh 1K. Mở \"⚙ Tùy chỉnh nâng cao\" và chọn mô hình khác để xuất bản chốt.");
+  if (!canFinalize(r))
+    return toast(`Bản này đã ở ${r.size}, không cần xuất bản chốt ${prefs.finalSize}. Chọn bản chốt 4K trong "⚙ Tùy chỉnh nâng cao" nếu cần in lớn.`);
+  if (!(await ready())) return;
+
+  let draft;
+  try { draft = await loadPrepared(r.dataUrl); }
+  catch { return toast("Không đọc được bản này. Hãy chọn bản khác."); }
+  const ref = state.source && state.source.base64.length + draft.base64.length < MAX_IMAGES_B64 ? state.source : null;
+  const artwork = !!MODES.find((m) => m.id === r.style)?.artwork;
+  const size = prefs.finalSize;
+
+  const { settled, timedOut } = await withBusy(`Đang xuất bản chốt ${size}…`, async (signal) => {
+    const req = {
+      prompt: PromptBuilder.buildFinalPrompt({ reference: !!ref, artwork }),
+      images: ref ? [draft, ref] : [draft],
+      model,
+      imageConfig: PromptBuilder.imageConfigFor(model, { size }),
+      signal,
+    };
+    return Promise.allSettled([callGemini(req)]);
+  });
+
+  if (addResults(settled, timedOut, { size, style: r.style, final: true, from }).length)
+    toast(`Đã xong bản chốt ${size}. Bấm "💾 Lưu ảnh về máy" để lưu.`, true);
 }
 
 let tick;
-function setBusy(b) {
+function setBusy(b, label = "Đang phục chế…") {
   state.busy = b;
   $("loading").hidden = !b;
+  $("loadingText").textContent = label;
   $("btnRestore").disabled = b;
   $("btnAgain").disabled = b;
-  $("btnRestore").textContent = b ? "⏳ Đang phục chế…" : "✨ PHỤC CHẾ ẢNH";
+  $("btnFinal").disabled = b;
+  $("btnRestore").textContent = b ? "⏳ " + label : "✨ PHỤC CHẾ ẢNH";
   clearInterval(tick);
   if (b) {
     $("resultBox").classList.remove("empty");
@@ -529,6 +616,7 @@ function setBusy(b) {
 
 $("btnRestore").onclick = runRestore;
 $("btnAgain").onclick = runRestore;
+$("btnFinal").onclick = runFinal;
 $("btnCancel").onclick = () => state.abort?.abort();
 
 /* =========================================================
@@ -544,7 +632,16 @@ function selectResult(i) {
   $("btnCompare").hidden = false;
   showCompare($("btnCompare").classList.contains("active"));
   syncSaveButton();
+  syncFinalButton();
   renderHistory();
+}
+
+/** Shown for a draft that can still be enlarged; the label says the size it will make. */
+function syncFinalButton() {
+  const b = $("btnFinal");
+  b.hidden = !canFinalize(state.results[state.current]);
+  b.textContent = `⭐ Xuất bản chốt ${prefs.finalSize}`;
+  b.title = `Phóng to đúng bản đang xem lên ${prefs.finalSize}, giữ nguyên nội dung. Tốn thêm 1 lượt tạo ảnh.`;
 }
 
 function showResultEmpty() {
@@ -569,8 +666,9 @@ function renderHistory() {
   state.results.forEach((r, i) => {
     const im = document.createElement("img");
     im.src = r.dataUrl;
-    im.alt = im.title = `Bản ${i + 1}`;
-    im.className = i === state.current ? "active" : "";
+    im.alt = im.title = r.final ? `Bản ${i + 1} — bản chốt ${r.size} (từ bản ${r.from + 1})`
+      : `Bản ${i + 1}${r.size ? ` — nháp ${r.size}` : ""}`;
+    im.className = (i === state.current ? "active " : "") + (r.final ? "final" : "");
     im.onclick = () => selectResult(i);
     box.appendChild(im);
   });
@@ -605,7 +703,8 @@ $("btnDownload").onclick = async () => {
   const blob = await (await fetch(r.dataUrl)).blob();
   const ext = blob.type.includes("jpeg") ? "jpg" : "png";
   const d = new Date(), p = (x) => String(x).padStart(2, "0");
-  const name = `anh-phuc-che-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+  const tag = r.final ? `-ban-chot-${r.size}` : r.size ? `-nhap-${r.size}` : "";
+  const name = `anh-phuc-che-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${tag}.${ext}`;
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.appendChild(a); a.click(); a.remove();
@@ -682,7 +781,7 @@ $("resultInput").onchange = (e) => {
   if (!f || !f.type.startsWith("image/")) return;
   const r = new FileReader();
   r.onload = () => {
-    state.results.push({ dataUrl: r.result, saved: true }); // already on disk
+    state.results.push({ dataUrl: r.result, saved: true, style: prefs.style }); // already on disk; size unknown
     selectResult(state.results.length - 1);
     showCompare(true);
   };

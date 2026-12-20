@@ -8,6 +8,10 @@ compatibility_date = "2026-01-01"
 directory = "trueFace-restore"
 run_worker_first = ["/api/*"]
 
+# Gọi Google từ Mỹ: nếu Worker chạy ở Hồng Kông, Gemini báo "location is not supported".
+[placement]
+region = "gcp:us-central1"
+
 [vars]
 DAILY_IMAGE_LIMIT = "50" # tổng số ảnh mỗi ngày của cả nhà (giờ Việt Nam)
 

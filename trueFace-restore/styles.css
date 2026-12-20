@@ -171,14 +171,20 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--p
 .loading-text { font-size: 21px; font-weight: 700; }
 .loading-time { color: var(--muted); }
 
-.result-actions { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; }
-.result-actions .big-btn { font-size: 17px; padding: 13px 10px; }
-.result-actions #btnDownload { font-size: 19px; }
-@media (max-width: 1300px) { .result-actions { grid-template-columns: 1fr 1fr; } }
+/* Row 1: "Xuất bản chốt" + "Lưu" (Lưu takes the whole row when there is nothing to export); row 2: the rest. */
+.result-actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.result-actions .big-btn { font-size: 17px; padding: 13px 10px; grid-column: span 2; }
+.result-actions #btnFinal, .result-actions #btnDownload { font-size: 19px; grid-column: span 3; }
+.result-actions #btnFinal[hidden] + #btnDownload { grid-column: span 6; }
+@media (max-width: 1300px) {
+  .result-actions .big-btn { grid-column: span 3; }
+  .result-actions #btnFinal[hidden] + #btnDownload, .result-actions #btnUseAsInput { grid-column: span 6; }
+}
 
 .history { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
 .history img { height: 80px; border-radius: 8px; border: 3px solid transparent; cursor: pointer; flex: 0 0 auto; }
 .history img.active { border-color: var(--primary); }
+.history img.final { box-shadow: 0 0 0 2px var(--success); }
 
 /* ---------- Dialog & toast ---------- */
 dialog { border: none; border-radius: 16px; padding: 0; width: min(480px, 92vw); color: var(--text); }

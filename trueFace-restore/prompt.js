@@ -129,13 +129,17 @@
     { id: "gemini-2.5-flash-image", label: "Nano Banana 2.5 Flash (đời cũ, chỉ 1K)", sizes: false },
   ];
 
+  /* size = drafts (every "Phục chế" click: cheap, for choosing a look).
+   * finalSize = "Xuất bản chốt": enlarges one chosen draft, see buildFinalPrompt(). */
+  const FINAL_SIZES = ["2K", "4K"];
   const DEFAULTS = {
     style: "auto",
     intensity: "balanced",
     options: ["vn", "detail"],
     people: "auto",
     model: MODELS[0].id,
-    size: "2K",
+    size: "1K",
+    finalSize: "2K",
     aspect: "auto",
     count: "1",
   };
@@ -371,6 +375,44 @@
     return out.join("\n\n");
   }
 
+  /**
+   * Prompt for "Xuất bản chốt": IMAGE 1 is the draft the user picked, enlarged as is.
+   * A generative model never repeats a result, so the final must start from the draft itself
+   * rather than re-run the restoration prompt at a higher size.
+   * @param {object} o  { reference: IMAGE 2 is the untouched original, artwork: painting/drawing mode }
+   */
+  function buildFinalPrompt({ reference = false, artwork = false } = {}) {
+    const it = reference ? "IMAGE 1" : "the attached image";
+    const what = artwork ? "artwork" : "photograph";
+    const out = [];
+    out.push(reference
+      ? `You are given two images. IMAGE 1 is a restored ${what} that the user has approved. ` +
+        "IMAGE 2 is the untouched original, given only as a reference for each person's identity. " +
+        "Do not copy colors, damage, blur or tone from IMAGE 2."
+      : `The attached image is a restored ${what} that the user has approved.`);
+    out.push(`Task: produce the same image at a higher resolution. This is upscaling, not editing: the result must be ${it}, only sharper and more detailed.`);
+    out.push(
+      "Keep exactly as they are: every face, expression and gaze, apparent age, hairstyle, clothing, accessories, " +
+      "colors and white balance, lighting, contrast, background, composition, framing and aspect ratio."
+    );
+    out.push(
+      (artwork
+        ? "Add only fine detail that continues what is already there (brush strokes, lines, paper or canvas texture)."
+        : "Add only fine, natural detail that continues what is already there (skin texture, individual hairs, fabric weave, edges).") +
+      " Where detail is unclear, keep it slightly soft rather than inventing it." +
+      (reference ? " Faces must stay the same people as in IMAGE 2; if a face is unclear, do not guess new features." : "")
+    );
+    out.push("Do NOT:\n" + [
+      "change, recolor or re-grade any color",
+      "beautify, smooth or whiten skin, or change the shape of any face, eye, nose or mouth",
+      "add or remove people, objects, marks, freckles or moles",
+      "crop, zoom, rotate or re-frame the picture",
+      "add text, signatures, watermarks, borders or frames",
+    ].map((d) => "- " + d).join("\n"));
+    out.push(`Output: one image, identical in content to ${it}, at higher resolution.`);
+    return out.join("\n\n");
+  }
+
   /** imageConfig for generateContent. Without aspectRatio the model follows the input photo. */
   function imageConfigFor(model, { size, aspect } = {}) {
     const c = {};
@@ -388,6 +430,14 @@
     if (!MODES.some((m) => m.id === p.style)) p.style = DEFAULTS.style;
     if (!INTENSITY_TEXT[p.intensity]) p.intensity = DEFAULTS.intensity;
     if (!MODELS.some((m) => m.id === p.model)) p.model = DEFAULTS.model;
+    if (!(saved.v >= 4)) {
+      // Before v4 "size" was the size of every result. It now means drafts, which are kept cheap;
+      // a saved 4K choice moves to the final export instead.
+      p.finalSize = saved.size === "4K" ? "4K" : DEFAULTS.finalSize;
+      p.size = DEFAULTS.size;
+    } else if (FINAL_SIZES.includes(saved.finalSize)) {
+      p.finalSize = saved.finalSize;
+    }
     if (saved.v >= 2 && Array.isArray(saved.options)) {
       p.options = saved.options.filter((id) => OPTIONS.some((o) => o.id === id));
     } else if (Array.isArray(saved.options)) {
@@ -397,9 +447,9 @@
       if (saved.options.includes("hair") || saved.options.includes("clothes")) p.options.push("detail");
       // v1 "background" was on by default and meant "make the background clean" → don't carry it over.
     }
-    p.v = 3;
+    p.v = 4;
     return p;
   }
 
-  return { MODES, INTENSITIES, OPTIONS, MODELS, DEFAULTS, imageConfigFor, buildPrompt, migratePrefs, resolvePeople, describeContext };
+  return { MODES, INTENSITIES, OPTIONS, MODELS, DEFAULTS, FINAL_SIZES, imageConfigFor, buildPrompt, buildFinalPrompt, migratePrefs, resolvePeople, describeContext };
 });

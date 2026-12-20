@@ -84,11 +84,17 @@
           <label>Mô hình AI
             <select id="model"></select>
           </label>
-          <label>Độ phân giải
+          <label>Bản nháp
             <select id="size">
+              <option value="1K">1K (rẻ, nhanh — nên dùng)</option>
+              <option value="2K">2K</option>
+              <option value="4K">4K</option>
+            </select>
+          </label>
+          <label>Bản chốt
+            <select id="finalSize">
               <option value="2K">2K (xem, chia sẻ)</option>
-              <option value="4K">4K (in ảnh lớn)</option>
-              <option value="1K">1K (nhanh)</option>
+              <option value="4K">4K (in ảnh lớn, đắt hơn)</option>
             </select>
           </label>
           <label>Tỉ lệ khung
@@ -107,7 +113,7 @@
             </select>
           </label>
         </div>
-        <p class="hint">Nano Banana 2.5 Flash luôn xuất ảnh 1K. Mỗi bản là một lần tính phí.</p>
+        <p class="hint">Mỗi lần "Phục chế" tạo bản nháp để chọn kiểu. Ưng bản nào thì bấm "⭐ Xuất bản chốt": AI phóng to đúng bản đó, không vẽ lại. Mỗi bản nháp và mỗi bản chốt là một lần tính phí. Nano Banana 2.5 Flash chỉ tạo ảnh 1K nên không xuất bản chốt được.</p>
 
 
         <details class="prompt-preview">
@@ -170,7 +176,7 @@
             </div>
             <div id="loading" class="loading" hidden>
               <div class="spinner"></div>
-              <div class="loading-text">Đang phục chế…</div>
+              <div id="loadingText" class="loading-text">Đang phục chế…</div>
               <div id="loadingTime" class="loading-time">0 giây</div>
               <button id="btnCancel" class="small-btn">Hủy</button>
             </div>
@@ -179,6 +185,7 @@
       </div>
 
       <div id="resultActions" class="result-actions" hidden>
+        <button id="btnFinal" class="big-btn primary" hidden>⭐ Xuất bản chốt</button>
         <button id="btnDownload" class="big-btn success">💾 Lưu ảnh về máy</button>
         <button id="btnAgain" class="big-btn outline">🔄 Làm bản khác</button>
         <button id="btnNew" class="big-btn outline">📷 Làm ảnh khác</button>
